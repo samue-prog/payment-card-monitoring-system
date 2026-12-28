@@ -1,1 +1,105 @@
+version: "1.0.0"
+description: "Payment card fraud detection rules, velocity thresholds, MCC watchlists, and calibrated scoring weights."
 
+# Global feature engineering parameters
+feature_params:
+  micro_auth_max_amount: 5.00
+  dormancy_min_days: 90.0
+  baseline_min_prior_tx: 3
+  baseline_std_floor: 25.0
+  baseline_std_mean_ratio_floor: 0.25
+  segment_priors:
+    STANDARD:
+      mean: 60.0
+      std: 35.0
+    VIP_HIGH_SPEND:
+      mean: 650.0
+      std: 250.0
+    OCCASIONAL:
+      mean: 45.0
+      std: 25.0
+
+# High-risk Merchant Category Codes (MCC) commonly abused in CNP fraud
+high_risk_mccs:
+  - "4829"  # Wire Transfer / Money Orders
+  - "5732"  # Electronics Stores (high resale liquidity)
+  - "5944"  # Jewelry, Watches, Silverware
+  - "5967"  # Direct Marketing - Inbound Teleservices
+  - "6051"  # Non-FI Money Orders / Quasi-Cash / Crypto
+  - "7995"  # Betting / Casino Gambling
+
+# Deterministic typology rule thresholds & calibrated point weights
+rules:
+  RULE_CARD_TESTING:
+    name: "Card Testing / BIN Enumeration"
+    enabled: true
+    weight: 62.0
+    params:
+      window_minutes: 15
+      micro_auth_max_amount: 5.00
+      min_prior_micro_or_decline_for_breakout: 3
+      breakout_purchase_min_amount: 50.00
+      min_burst_micro_or_decline_count: 4
+
+  RULE_IMPOSSIBLE_TRAVEL:
+    name: "Impossible Travel / Card-Present Geo-Velocity"
+    enabled: true
+    weight: 68.0
+    params:
+      min_distance_km: 100.0
+      max_travel_speed_kmh: 900.0
+      card_present_only: true
+
+  RULE_HIGH_RISK_CNP_ANOMALY:
+    name: "High-Risk MCC + Card-Not-Present Anomaly"
+    enabled: true
+    weight: 55.0
+    params:
+      min_cnp_amount: 250.00
+      min_amount_zscore: 2.5
+      min_cross_border_baseline_ratio: 2.5
+
+  RULE_ATM_STRUCTURING:
+    name: "ATM / Cash-Out Structuring"
+    enabled: true
+    weight: 60.0
+    params:
+      window_hours: 24
+      min_atm_count_24h: 3
+      min_atm_total_24h: 1500.00
+      structuring_tx_min_amount: 300.00
+      structuring_tx_max_amount: 980.00
+      min_structuring_band_count_24h: 2
+
+  RULE_DORMANT_REACTIVATION:
+    name: "Dormant Card Reactivation Burst"
+    enabled: true
+    weight: 58.0
+    params:
+      min_dormant_days: 90.0
+      min_reactivation_amount: 500.00
+
+# Calibrated behavioral scoring, trust mitigation, and alert tiering
+scoring:
+  multi_rule_synergy_bonus: 15.0
+  behavioral_max_points: 25.0
+  behavioral_weights:
+    zscore_threshold: 1.5
+    zscore_multiplier: 4.0
+    zscore_max_points: 12.0
+    velocity_15m_threshold: 2
+    velocity_15m_multiplier: 3.0
+    velocity_15m_max_points: 8.0
+    cross_border_cnp_points: 5.0
+  trust_mitigation:
+    repeat_merchant_min_prior_tx: 2
+    repeat_merchant_discount_no_hard_rule: 8.0
+    repeat_merchant_discount_with_cnp_rule: 5.0
+    vip_consistent_baseline_discount: 6.0
+    vip_max_zscore_for_discount: 1.5
+  alert_threshold: 45.0
+  tier_thresholds:
+    CRITICAL: 80.0
+    HIGH: 60.0
+    MEDIUM: 30.0
+    LOW: 0.0
